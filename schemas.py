@@ -9,3 +9,7 @@ class Document(BaseModel):
 
 class Chunk(Document):
     chunk_id: int
+
+
+class SearchHit(Chunk):
+    distance: float

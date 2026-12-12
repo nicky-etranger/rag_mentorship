@@ -4,9 +4,10 @@ from uuid import NAMESPACE_URL, uuid5
 from weaviate import WeaviateClient
 from weaviate.classes.config import Configure, DataType, Property, VectorDistances
 from weaviate.classes.data import DataObject
+from weaviate.classes.query import MetadataQuery
 
 from embedder import MODEL, embed_documents
-from schemas import Chunk
+from schemas import Chunk, SearchHit
 
 COLLECTION = "MayakChunk"
 
@@ -52,3 +53,13 @@ def index_chunks(client: WeaviateClient, chunks: list[Chunk]) -> int:
         raise RuntimeError(f"В Weaviate {count} фрагментов, ожидалось {len(wanted)}")
     logging.info("Добавлено: %d, удалено: %d", len(new_ids), len(stale_ids))
     return count
+
+
+def nearest(client: WeaviateClient, vector: list[float], top_k: int) -> list[SearchHit]:
+    if not client.collections.exists(COLLECTION):
+        raise RuntimeError("Индекс не создан. Запустите python main.py index")
+    collection = client.collections.use(COLLECTION)
+    result = collection.query.near_vector(
+        near_vector=vector, limit=top_k, return_metadata=MetadataQuery(distance=True)
+    )
+    return [SearchHit(**obj.properties, distance=obj.metadata.distance) for obj in result.objects]

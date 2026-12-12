@@ -18,3 +18,7 @@ def embed(texts: list[str]) -> list[list[float]]:
 
 def embed_documents(texts: list[str]) -> list[list[float]]:
     return embed([f"title: none | text: {text}" for text in texts])
+
+
+def embed_query(question: str) -> list[float]:
+    return embed([f"task: search result | query: {question}"])[0]
