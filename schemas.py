@@ -13,3 +13,25 @@ class Chunk(Document):
 
 class SearchHit(Chunk):
     distance: float
+
+
+class Citation(BaseModel):
+    id: int
+    quote: str
+
+
+class Draft(BaseModel):
+    answer: str
+    sources: list[Citation]
+
+
+class Source(BaseModel):
+    source_name: str
+    chunk_id: int
+    distance: float
+    quote: str
+
+
+class Answer(BaseModel):
+    answer: str
+    sources: list[Source]

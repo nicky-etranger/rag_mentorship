@@ -2,9 +2,11 @@ import argparse
 import logging
 
 import weaviate
+from dotenv import load_dotenv
 
 from chunking import make_chunks
 from loader import load_documents
+from rag_pipeline import ask
 from retriever import retrieve
 from weaviate_store import index_chunks
 
@@ -24,11 +26,12 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("preview", help="показать документы и примеры фрагментов")
     commands.add_parser("index", help="обновить индекс Weaviate")
-    search = commands.add_parser("search", help="найти фрагменты по вопросу")
-    search.add_argument("question", type=str.strip)
-    search.add_argument("-k", type=int, default=3)
+    for name, help_text in [("search", "найти фрагменты"), ("ask", "получить ответ с источниками")]:
+        command = commands.add_parser(name, help=help_text)
+        command.add_argument("question", type=str.strip)
+        command.add_argument("-k", type=int, default=3, help="число фрагментов для поиска")
     args = parser.parse_args()
-    if args.command == "search" and (not args.question or args.k < 1):
+    if args.command in ("search", "ask") and (not args.question or args.k < 1):
         parser.error("Укажите непустой вопрос и положительное значение -k")
 
     logging.basicConfig(level=logging.INFO, format="%(message)s")
@@ -41,10 +44,17 @@ def main():
         if args.command == "index":
             count = index_chunks(client, make_chunks(load_documents()))
             print(f"Фрагментов в Weaviate: {count}")
-        else:
+        elif args.command == "search":
             for hit in retrieve(client, args.question, args.k):
                 print(f"{hit.source_name}#{hit.chunk_id}  distance={hit.distance:.3f}")
                 print(hit.text)
+        else:
+            load_dotenv()
+            result = ask(client, args.question, args.k)
+            print(result.answer)
+            for source in result.sources:
+                print(f"{source.source_name}#{source.chunk_id}  distance={source.distance:.3f}")
+                print(f"  {source.quote}")
 
 
 if __name__ == "__main__":
