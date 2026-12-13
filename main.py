@@ -3,11 +3,13 @@ import logging
 
 import weaviate
 from dotenv import load_dotenv
+from openai import APIError, APIStatusError
+from weaviate.exceptions import WeaviateBaseError
 
 from chunking import make_chunks
 from loader import load_documents
 from rag_pipeline import ask
-from retriever import retrieve
+from retriever import DEFAULT_TOP_K, retrieve
 from weaviate_store import index_chunks
 
 
@@ -29,7 +31,7 @@ def main():
     for name, help_text in [("search", "найти фрагменты"), ("ask", "получить ответ с источниками")]:
         command = commands.add_parser(name, help=help_text)
         command.add_argument("question", type=str.strip)
-        command.add_argument("-k", type=int, default=3, help="число фрагментов для поиска")
+        command.add_argument("-k", type=int, default=DEFAULT_TOP_K, help="число фрагментов для поиска")
     args = parser.parse_args()
     if args.command in ("search", "ask") and (not args.question or args.k < 1):
         parser.error("Укажите непустой вопрос и положительное значение -k")
@@ -58,4 +60,13 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except APIStatusError as exc:
+        raise SystemExit(f"{exc.request.url.host} вернул HTTP {exc.status_code} ({exc.code})")
+    except APIError as exc:
+        raise SystemExit(f"Ошибка подключения к {exc.request.url.host}")
+    except WeaviateBaseError as exc:
+        raise SystemExit(f"Ошибка Weaviate: {exc}")
+    except (OSError, ValueError, RuntimeError) as exc:
+        raise SystemExit(str(exc))

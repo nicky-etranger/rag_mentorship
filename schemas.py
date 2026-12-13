@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class Document(BaseModel):
@@ -16,7 +16,7 @@ class SearchHit(Chunk):
 
 
 class Citation(BaseModel):
-    id: int
+    id: int = Field(ge=1, strict=True)
     quote: str
 
 

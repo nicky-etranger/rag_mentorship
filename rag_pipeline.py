@@ -1,12 +1,15 @@
+import logging
 import os
 
 from openai import OpenAI
+from pydantic import ValidationError
 from weaviate import WeaviateClient
 
 from prompts import SYSTEM, context_prompt
-from retriever import retrieve
+from retriever import DEFAULT_TOP_K, retrieve
 from schemas import Answer, Draft, SearchHit, Source
 
+MAX_DISTANCE = 0.55
 NO_ANSWER = "В базе знаний недостаточно информации для ответа."
 
 
@@ -29,20 +32,35 @@ def generate(question: str, hits: list[SearchHit]) -> Draft:
     return Draft.model_validate_json(response.choices[0].message.content or "")
 
 
-def ask(client: WeaviateClient, question: str, top_k: int = 3) -> Answer:
-    hits = retrieve(client, question, top_k)
+def ask(client: WeaviateClient, question: str, top_k: int = DEFAULT_TOP_K) -> Answer:
+    fallback = Answer(answer=NO_ANSWER, sources=[])
+    hits = [hit for hit in retrieve(client, question, top_k) if hit.distance <= MAX_DISTANCE]
+    logging.info("Прошли порог расстояния: %d", len(hits))
     if not hits:
-        return Answer(answer=NO_ANSWER, sources=[])
-    draft = generate(question, hits)
+        return fallback
+
+    try:
+        draft = generate(question, hits)
+    except ValidationError:
+        logging.warning("Модель вернула некорректный формат ответа")
+        return fallback
+    if not draft.answer.strip() or not draft.sources:
+        return fallback
+
     sources = []
     for citation in draft.sources:
-        if not 1 <= citation.id <= len(hits):
-            return Answer(answer=NO_ANSWER, sources=[])
+        if citation.id > len(hits):
+            return fallback
         hit = hits[citation.id - 1]
-        sources.append(Source(
-            source_name=hit.source_name, chunk_id=hit.chunk_id,
-            distance=hit.distance, quote=citation.quote,
-        ))
-    if not sources or not draft.answer.strip():
-        return Answer(answer=NO_ANSWER, sources=[])
+        quote = citation.quote.strip()
+        if not quote or quote not in hit.text:
+            return fallback
+        sources.append(
+            Source(
+                source_name=hit.source_name,
+                chunk_id=hit.chunk_id,
+                distance=hit.distance,
+                quote=quote,
+            )
+        )
     return Answer(answer=draft.answer.strip(), sources=sources)

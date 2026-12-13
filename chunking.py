@@ -5,7 +5,7 @@ from textwrap import wrap
 from schemas import Chunk, Document
 
 
-def split_text(text: str, max_chars: int = 320) -> Iterator[str]:
+def split_text(text: str, max_chars: int = 160) -> Iterator[str]:
     for paragraph in text.splitlines():
         chunk = previous = ""
         for sentence in re.split(r"(?<=[.!?])\s+", paragraph):
